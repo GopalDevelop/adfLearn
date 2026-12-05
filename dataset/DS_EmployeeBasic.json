@@ -1,0 +1,39 @@
+{
+	"name": "DS_EmployeeBasic",
+	"properties": {
+		"linkedServiceName": {
+			"referenceName": "LS_AzureBlob_Employee",
+			"type": "LinkedServiceReference"
+		},
+		"annotations": [],
+		"type": "Excel",
+		"typeProperties": {
+			"location": {
+				"type": "AzureBlobStorageLocation",
+				"fileName": "Basic_Details.xlsx",
+				"container": "employee-container"
+			},
+			"sheetIndex": 0
+		},
+		"schema": [
+			{
+				"type": "String"
+			},
+			{
+				"type": "String"
+			},
+			{
+				"type": "String"
+			},
+			{
+				"type": "String"
+			},
+			{
+				"type": "String"
+			},
+			{
+				"type": "String"
+			}
+		]
+	}
+}
