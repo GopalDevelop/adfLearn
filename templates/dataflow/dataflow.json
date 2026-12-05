@@ -1,0 +1,51 @@
+{
+	"name": "DS_EmployeeContact",
+	"properties": {
+		"description": "Worksheet Contact_Details of the employee workbook.",
+		"linkedServiceName": {
+			"referenceName": "LS_AzureBlob_Employee",
+			"type": "LinkedServiceReference"
+		},
+		"folder": {
+			"name": "EmployeeETL/Input"
+		},
+		"annotations": [],
+		"type": "Excel",
+		"typeProperties": {
+			"sheetName": "Contact_Details",
+			"location": {
+				"type": "AzureBlobStorageLocation",
+				"fileName": "employee_templates_10_records_each.xlsx",
+				"folderPath": "input",
+				"container": "employee-etl"
+			},
+			"firstRowAsHeader": true
+		},
+		"schema": [
+			{
+				"name": "EmployeeID",
+				"type": "String"
+			},
+			{
+				"name": "FirstName",
+				"type": "String"
+			},
+			{
+				"name": "LastName",
+				"type": "String"
+			},
+			{
+				"name": "Email",
+				"type": "String"
+			},
+			{
+				"name": "PhoneNumber",
+				"type": "String"
+			},
+			{
+				"name": "Location",
+				"type": "String"
+			}
+		]
+	}
+}
