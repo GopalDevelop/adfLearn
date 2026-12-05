@@ -1,39 +1,55 @@
 {
-	"name": "DS_EmployeeWork",
-	"properties": {
-		"linkedServiceName": {
-			"referenceName": "LS_AzureBlob_Employee",
-			"type": "LinkedServiceReference"
-		},
-		"annotations": [],
-		"type": "Excel",
-		"typeProperties": {
-			"location": {
-				"type": "AzureBlobStorageLocation",
-				"fileName": "Work_Details.xlsx",
-				"container": "employee-container"
-			},
-			"sheetIndex": 0
-		},
-		"schema": [
-			{
-				"type": "String"
-			},
-			{
-				"type": "String"
-			},
-			{
-				"type": "String"
-			},
-			{
-				"type": "String"
-			},
-			{
-				"type": "String"
-			},
-			{
-				"type": "String"
-			}
-		]
-	}
+    "name": "DS_EmployeeWork",
+    "properties": {
+        "description": "Worksheet Work_Details of the employee workbook.",
+        "linkedServiceName": {
+            "referenceName": "LS_AzureBlob_Employee",
+            "type": "LinkedServiceReference"
+        },
+        "folder": {
+            "name": "EmployeeETL/Input"
+        },
+        "annotations": [],
+        "type": "Excel",
+        "typeProperties": {
+            "sheetName": "Work_Details",
+            "location": {
+                "type": "AzureBlobStorageLocation",
+                "fileName": "employee_templates_10_records_each.xlsx",
+                "folderPath": "input",
+                "container": "employee-etl"
+            },
+            "firstRowAsHeader": true
+        },
+        "schema": [
+            {
+                "name": "EmployeeID",
+                "type": "String"
+            },
+            {
+                "name": "FirstName",
+                "type": "String"
+            },
+            {
+                "name": "LastName",
+                "type": "String"
+            },
+            {
+                "name": "Email",
+                "type": "String"
+            },
+            {
+                "name": "ProjectName",
+                "type": "String"
+            },
+            {
+                "name": "JoiningDate",
+                "type": "String"
+            },
+            {
+                "name": "Status",
+                "type": "String"
+            }
+        ]
+    }
 }

@@ -1,0 +1,151 @@
+parameters{
+	OutputFolder as string ('output/employees/debug'),
+	PipelineRunId as string ('debug-session')
+}
+source(output(
+		EmployeeID as string,
+		FirstName as string,
+		LastName as string,
+		Email as string,
+		Department as string,
+		Designation as string
+	),
+	allowSchemaDrift: false,
+	validateSchema: false,
+	ignoreNoFilesFound: false) ~> SrcBasic
+source(output(
+		EmployeeID as string,
+		FirstName as string,
+		LastName as string,
+		Email as string,
+		PhoneNumber as string,
+		Location as string
+	),
+	allowSchemaDrift: false,
+	validateSchema: false,
+	ignoreNoFilesFound: false) ~> SrcContact
+source(output(
+		EmployeeID as string,
+		FirstName as string,
+		LastName as string,
+		Email as string,
+		ProjectName as string,
+		JoiningDate as string,
+		Status as string
+	),
+	allowSchemaDrift: false,
+	validateSchema: false,
+	ignoreNoFilesFound: false) ~> SrcWork
+SrcBasic keyGenerate(output(SourceRowNumber as long),
+	startAt: 1L,
+	stepValue: 1L) ~> RowNumBasic
+SrcContact keyGenerate(output(SourceRowNumber as long),
+	startAt: 1L,
+	stepValue: 1L) ~> RowNumContact
+SrcWork keyGenerate(output(SourceRowNumber as long),
+	startAt: 1L,
+	stepValue: 1L) ~> RowNumWork
+RowNumBasic derive(RawEmployeeID = iif(isNull(EmployeeID) || trim(EmployeeID) == '', toString(null()), trim(EmployeeID)),
+		EmployeeID = iif(regexMatch(trim(EmployeeID), `^[0-9]+(\.0+)?$`), toInteger(regexExtract(trim(EmployeeID), `^([0-9]+)`, 1)), toInteger(null())),
+		FirstName = iif(isNull(FirstName) || trim(FirstName) == '', toString(null()), trim(FirstName)),
+		LastName = iif(isNull(LastName) || trim(LastName) == '', toString(null()), trim(LastName)),
+		Email = iif(isNull(Email) || trim(Email) == '', toString(null()), trim(Email)),
+		Department = iif(isNull(Department) || trim(Department) == '', toString(null()), trim(Department)),
+		Designation = iif(isNull(Designation) || trim(Designation) == '', toString(null()), trim(Designation)),
+		PhoneNumber = toString(null()),
+		Location = toString(null()),
+		ProjectName = toString(null()),
+		RawJoiningDate = toString(null()),
+		JoiningDate = toString(null()),
+		Status = toString(null()),
+		TemplateType = 'Basic',
+		SourceSheet = 'Basic_Details') ~> NormalizeBasic
+RowNumContact derive(RawEmployeeID = iif(isNull(EmployeeID) || trim(EmployeeID) == '', toString(null()), trim(EmployeeID)),
+		EmployeeID = iif(regexMatch(trim(EmployeeID), `^[0-9]+(\.0+)?$`), toInteger(regexExtract(trim(EmployeeID), `^([0-9]+)`, 1)), toInteger(null())),
+		FirstName = iif(isNull(FirstName) || trim(FirstName) == '', toString(null()), trim(FirstName)),
+		LastName = iif(isNull(LastName) || trim(LastName) == '', toString(null()), trim(LastName)),
+		Email = iif(isNull(Email) || trim(Email) == '', toString(null()), trim(Email)),
+		Department = toString(null()),
+		Designation = toString(null()),
+		PhoneNumber = iif(isNull(PhoneNumber) || trim(PhoneNumber) == '', toString(null()), trim(PhoneNumber)),
+		Location = iif(isNull(Location) || trim(Location) == '', toString(null()), trim(Location)),
+		ProjectName = toString(null()),
+		RawJoiningDate = toString(null()),
+		JoiningDate = toString(null()),
+		Status = toString(null()),
+		TemplateType = 'Contact',
+		SourceSheet = 'Contact_Details') ~> NormalizeContact
+RowNumWork derive(RawEmployeeID = iif(isNull(EmployeeID) || trim(EmployeeID) == '', toString(null()), trim(EmployeeID)),
+		EmployeeID = iif(regexMatch(trim(EmployeeID), `^[0-9]+(\.0+)?$`), toInteger(regexExtract(trim(EmployeeID), `^([0-9]+)`, 1)), toInteger(null())),
+		FirstName = iif(isNull(FirstName) || trim(FirstName) == '', toString(null()), trim(FirstName)),
+		LastName = iif(isNull(LastName) || trim(LastName) == '', toString(null()), trim(LastName)),
+		Email = iif(isNull(Email) || trim(Email) == '', toString(null()), trim(Email)),
+		Department = toString(null()),
+		Designation = toString(null()),
+		PhoneNumber = toString(null()),
+		Location = toString(null()),
+		ProjectName = iif(isNull(ProjectName) || trim(ProjectName) == '', toString(null()), trim(ProjectName)),
+		RawJoiningDate = iif(isNull(JoiningDate) || trim(JoiningDate) == '', toString(null()), trim(JoiningDate)),
+		JoiningDate = toString(coalesce(toDate(trim(JoiningDate), 'yyyy-MM-dd'), toDate(trim(JoiningDate), 'yyyy-MM-dd HH:mm:ss'), toDate(trim(JoiningDate), 'MM/dd/yyyy'), toDate(trim(JoiningDate), 'M/d/yyyy'), toDate(trim(JoiningDate), 'dd-MM-yyyy'), iif(regexMatch(trim(JoiningDate), `^[0-9]{5}(\.0+)?$`), addDays(toDate('1899-12-30', 'yyyy-MM-dd'), toInteger(regexExtract(trim(JoiningDate), `^([0-9]+)`, 1))), toDate(null()))), 'yyyy-MM-dd'),
+		Status = iif(isNull(Status) || trim(Status) == '', toString(null()), trim(Status)),
+		TemplateType = 'Work',
+		SourceSheet = 'Work_Details') ~> NormalizeWork
+NormalizeBasic, NormalizeContact, NormalizeWork union(byName: true)~> UnionAllTemplates
+UnionAllTemplates window(over(EmployeeID,
+		TemplateType),
+	asc(SourceRowNumber, true),
+	DuplicateRank = rowNumber()) ~> DuplicateCheck
+DuplicateCheck derive(RejectReason = regexReplace(concat(iif(isNull(RawEmployeeID), 'MISSING_EMPLOYEE_ID|', iif(isNull(EmployeeID) || EmployeeID <= 0, 'INVALID_EMPLOYEE_ID|', '')), iif(isNull(FirstName), 'MISSING_FIRST_NAME|', ''), iif(isNull(LastName), 'MISSING_LAST_NAME|', ''), iif(isNull(Email), 'MISSING_EMAIL|', iif(regexMatch(Email, `^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$`), '', 'INVALID_EMAIL|')), iif(!isNull(RawJoiningDate) && isNull(JoiningDate), 'INVALID_JOINING_DATE|', ''), iif(!isNull(EmployeeID) && DuplicateRank > 1, 'DUPLICATE_EMPLOYEE_ID|', '')), `\|$`, '')) ~> ValidationRules
+ValidationRules split(RejectReason == '',
+	disjoint: false) ~> ValidationSplit@(ValidRecords, RejectedRecords)
+ValidationSplit@ValidRecords derive(FileName = concat(regexReplace(regexReplace($OutputFolder, `^/+`, ''), `/+$`, ''), '/Employee_', toString(EmployeeID), '_', TemplateType, '.json'),
+		JsonDocument = concat('{', '"EmployeeID":', toString(EmployeeID), ',"FirstName":', iif(isNull(FirstName), 'null', concat('"', escape(FirstName, 'json'), '"')), ',"LastName":', iif(isNull(LastName), 'null', concat('"', escape(LastName, 'json'), '"')), ',"Email":', iif(isNull(Email), 'null', concat('"', escape(Email, 'json'), '"')), ',"Department":', iif(isNull(Department), 'null', concat('"', escape(Department, 'json'), '"')), ',"Designation":', iif(isNull(Designation), 'null', concat('"', escape(Designation, 'json'), '"')), ',"PhoneNumber":', iif(isNull(PhoneNumber), 'null', concat('"', escape(PhoneNumber, 'json'), '"')), ',"Location":', iif(isNull(Location), 'null', concat('"', escape(Location, 'json'), '"')), ',"ProjectName":', iif(isNull(ProjectName), 'null', concat('"', escape(ProjectName, 'json'), '"')), ',"JoiningDate":', iif(isNull(JoiningDate), 'null', concat('"', escape(JoiningDate, 'json'), '"')), ',"Status":', iif(isNull(Status), 'null', concat('"', escape(Status, 'json'), '"')), ',"TemplateType":', concat('"', escape(TemplateType, 'json'), '"'), '}')) ~> BuildJsonDocument
+BuildJsonDocument select(mapColumn(
+		JsonDocument,
+		FileName
+	),
+	skipDuplicateMapInputs: true,
+	skipDuplicateMapOutputs: true) ~> SelectSinkColumns
+ValidationSplit@RejectedRecords derive(RejectReason = coalesce(RejectReason, 'UNCLASSIFIED_VALIDATION_FAILURE'),
+		ExcelRowNumber = SourceRowNumber + 1L,
+		PipelineRunId = $PipelineRunId,
+		RejectedAtUtc = toString(currentUTC(), 'yyyy-MM-dd HH:mm:ss')) ~> EnrichRejected
+SelectSinkColumns sink(allowSchemaDrift: false,
+	validateSchema: false,
+	rowUrlColumn:'FileName',
+	umask: 0022,
+	preCommands: [],
+	postCommands: [],
+	skipDuplicateMapInputs: true,
+	skipDuplicateMapOutputs: true,
+	mapColumn(
+		JsonDocument
+	)) ~> SinkEmployeeJson
+EnrichRejected sink(allowSchemaDrift: false,
+	validateSchema: false,
+	partitionFileNames:['rejected_records.csv'],
+	umask: 0022,
+	preCommands: [],
+	postCommands: [],
+	skipDuplicateMapInputs: true,
+	skipDuplicateMapOutputs: true,
+	mapColumn(
+		PipelineRunId,
+		TemplateType,
+		SourceSheet,
+		ExcelRowNumber,
+		RawEmployeeID,
+		FirstName,
+		LastName,
+		Email,
+		Department,
+		Designation,
+		PhoneNumber,
+		Location,
+		ProjectName,
+		RawJoiningDate,
+		Status,
+		RejectReason,
+		RejectedAtUtc
+	),
+	partitionBy('hash', 1)) ~> SinkRejected

@@ -1,0 +1,107 @@
+{
+    "name": "DS_Employee_Rejected",
+    "properties": {
+        "description": "Rejected-record report (CSV) written once per pipeline run.",
+        "linkedServiceName": {
+            "referenceName": "LS_AzureBlob_Employee",
+            "type": "LinkedServiceReference"
+        },
+        "parameters": {
+            "folderPath": {
+                "type": "string",
+                "defaultValue": "rejected/employees"
+            }
+        },
+        "folder": {
+            "name": "EmployeeETL/Output"
+        },
+        "annotations": [],
+        "type": "DelimitedText",
+        "typeProperties": {
+            "location": {
+                "type": "AzureBlobStorageLocation",
+                "folderPath": {
+                    "value": "@dataset().folderPath",
+                    "type": "Expression"
+                },
+                "container": "employee-etl"
+            },
+            "columnDelimiter": ",",
+            "rowDelimiter": "\n",
+            "encodingName": "UTF-8",
+            "escapeChar": "\"",
+            "quoteChar": "\"",
+            "firstRowAsHeader": true
+        },
+        "schema": [
+            {
+                "name": "PipelineRunId",
+                "type": "String"
+            },
+            {
+                "name": "TemplateType",
+                "type": "String"
+            },
+            {
+                "name": "SourceSheet",
+                "type": "String"
+            },
+            {
+                "name": "ExcelRowNumber",
+                "type": "String"
+            },
+            {
+                "name": "RawEmployeeID",
+                "type": "String"
+            },
+            {
+                "name": "FirstName",
+                "type": "String"
+            },
+            {
+                "name": "LastName",
+                "type": "String"
+            },
+            {
+                "name": "Email",
+                "type": "String"
+            },
+            {
+                "name": "Department",
+                "type": "String"
+            },
+            {
+                "name": "Designation",
+                "type": "String"
+            },
+            {
+                "name": "PhoneNumber",
+                "type": "String"
+            },
+            {
+                "name": "Location",
+                "type": "String"
+            },
+            {
+                "name": "ProjectName",
+                "type": "String"
+            },
+            {
+                "name": "RawJoiningDate",
+                "type": "String"
+            },
+            {
+                "name": "Status",
+                "type": "String"
+            },
+            {
+                "name": "RejectReason",
+                "type": "String"
+            },
+            {
+                "name": "RejectedAtUtc",
+                "type": "String"
+            }
+        ]
+    }
+}

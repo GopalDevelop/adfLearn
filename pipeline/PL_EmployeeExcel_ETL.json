@@ -1,0 +1,375 @@
+{
+    "name": "PL_EmployeeExcel_ETL",
+    "properties": {
+        "description": "Employee workbook -> one JSON file per employee row per template, with validation, rejected-record report and reconciliation checks.",
+        "activities": [
+            {
+                "name": "Set_RunOutputFolder",
+                "type": "SetVariable",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "RunOutputFolder",
+                    "value": {
+                        "value": "@concat(pipeline().parameters.OutputBaseFolder, '/', formatDateTime(pipeline().TriggerTime, 'yyyy/MM/dd'), '/', pipeline().RunId)",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Set_RunRejectedFolder",
+                "type": "SetVariable",
+                "dependsOn": [
+                    {
+                        "activity": "Set_RunOutputFolder",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "RunRejectedFolder",
+                    "value": {
+                        "value": "@concat(pipeline().parameters.RejectedBaseFolder, '/', formatDateTime(pipeline().TriggerTime, 'yyyy/MM/dd'), '/', pipeline().RunId)",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Run_DF_EmployeeExcel_To_JSON",
+                "type": "ExecuteDataFlow",
+                "dependsOn": [
+                    {
+                        "activity": "Set_RunRejectedFolder",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.02:00:00",
+                    "retry": 1,
+                    "retryIntervalInSeconds": 120,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "dataflow": {
+                        "referenceName": "DF_EmployeeExcel_To_JSON",
+                        "type": "DataFlowReference",
+                        "parameters": {
+                            "OutputFolder": {
+                                "value": "'@{variables('RunOutputFolder')}'",
+                                "type": "Expression"
+                            },
+                            "PipelineRunId": {
+                                "value": "'@{pipeline().RunId}'",
+                                "type": "Expression"
+                            }
+                        },
+                        "datasetParameters": {
+                            "SrcBasic": {},
+                            "SrcContact": {},
+                            "SrcWork": {},
+                            "SinkEmployeeJson": {
+                                "folderPath": {
+                                    "value": "@variables('RunOutputFolder')",
+                                    "type": "Expression"
+                                }
+                            },
+                            "SinkRejected": {
+                                "folderPath": {
+                                    "value": "@variables('RunRejectedFolder')",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    },
+                    "compute": {
+                        "coreCount": 8,
+                        "computeType": "General"
+                    },
+                    "traceLevel": "Fine"
+                }
+            },
+            {
+                "name": "Fail_DataFlow_Error",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Run_DF_EmployeeExcel_To_JSON",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('Data flow Run_DF_EmployeeExcel_To_JSON failed. Error: ', string(activity('Run_DF_EmployeeExcel_To_JSON').error?.message), ' | Output folder: ', variables('RunOutputFolder'))",
+                        "type": "Expression"
+                    },
+                    "errorCode": "DATAFLOW_FAILED"
+                }
+            },
+            {
+                "name": "Set_ValidRowsWritten",
+                "type": "SetVariable",
+                "dependsOn": [
+                    {
+                        "activity": "Run_DF_EmployeeExcel_To_JSON",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "ValidRowsWritten",
+                    "value": {
+                        "value": "@string(coalesce(activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkEmployeeJson?.rowsWritten, 0))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Set_RejectedRowsWritten",
+                "type": "SetVariable",
+                "dependsOn": [
+                    {
+                        "activity": "Set_ValidRowsWritten",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "RejectedRowsWritten",
+                    "value": {
+                        "value": "@string(coalesce(activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkRejected?.rowsWritten, 0))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Set_TotalRowsRead",
+                "type": "SetVariable",
+                "dependsOn": [
+                    {
+                        "activity": "Set_RejectedRowsWritten",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "TotalRowsRead",
+                    "value": {
+                        "value": "@string(add(add(coalesce(activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkEmployeeJson?.sources?.SrcBasic?.rowsRead, activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkRejected?.sources?.SrcBasic?.rowsRead, 0), coalesce(activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkEmployeeJson?.sources?.SrcContact?.rowsRead, activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkRejected?.sources?.SrcContact?.rowsRead, 0)), coalesce(activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkEmployeeJson?.sources?.SrcWork?.rowsRead, activity('Run_DF_EmployeeExcel_To_JSON').output.runStatus.metrics?.SinkRejected?.sources?.SrcWork?.rowsRead, 0)))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Get_Output_File_List",
+                "type": "GetMetadata",
+                "dependsOn": [
+                    {
+                        "activity": "Set_TotalRowsRead",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "dataset": {
+                        "referenceName": "DS_Employee_JSON_Output",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "folderPath": {
+                                "value": "@variables('RunOutputFolder')",
+                                "type": "Expression"
+                            }
+                        }
+                    },
+                    "fieldList": [
+                        "exists",
+                        "childItems"
+                    ],
+                    "storeSettings": {
+                        "type": "AzureBlobStorageReadSettings",
+                        "enablePartitionDiscovery": false
+                    },
+                    "formatSettings": {
+                        "type": "DelimitedTextReadSettings"
+                    }
+                }
+            },
+            {
+                "name": "Filter_Json_Files",
+                "type": "Filter",
+                "dependsOn": [
+                    {
+                        "activity": "Get_Output_File_List",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@coalesce(activity('Get_Output_File_List').output?.childItems, json('[]'))",
+                        "type": "Expression"
+                    },
+                    "condition": {
+                        "value": "@and(equals(item().type, 'File'), endswith(toLower(item().name), '.json'))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Set_JsonFilesFound",
+                "type": "SetVariable",
+                "dependsOn": [
+                    {
+                        "activity": "Filter_Json_Files",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "variableName": "JsonFilesFound",
+                    "value": {
+                        "value": "@string(activity('Filter_Json_Files').output.FilteredItemsCount)",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "If_Reconciliation_Failed",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Set_JsonFilesFound",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@or(or(not(equals(int(variables('TotalRowsRead')), add(int(variables('ValidRowsWritten')), int(variables('RejectedRowsWritten'))))), not(equals(int(variables('JsonFilesFound')), int(variables('ValidRowsWritten'))))), and(greater(pipeline().parameters.ExpectedFileCount, 0), not(equals(int(variables('JsonFilesFound')), pipeline().parameters.ExpectedFileCount))))",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Fail_Reconciliation",
+                            "type": "Fail",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat('Reconciliation failed. Rows read: ', variables('TotalRowsRead'), ', valid rows written: ', variables('ValidRowsWritten'), ', rejected rows written: ', variables('RejectedRowsWritten'), ', .json files found: ', variables('JsonFilesFound'), ', expected files (0 = not checked): ', string(pipeline().parameters.ExpectedFileCount), '. Output folder: ', variables('RunOutputFolder'))",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "RECONCILIATION_FAILED"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "If_Rejected_Records",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "If_Reconciliation_Failed",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@and(pipeline().parameters.FailOnRejectedRecords, greater(int(variables('RejectedRowsWritten')), 0))",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Fail_Rejected_Records",
+                            "type": "Fail",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat(variables('RejectedRowsWritten'), ' record(s) were rejected. Valid JSON files were still written (', variables('ValidRowsWritten'), '). Review ', variables('RunRejectedFolder'), '/rejected_records.csv')",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "REJECTED_RECORDS_FOUND"
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "parameters": {
+            "OutputBaseFolder": {
+                "type": "string",
+                "defaultValue": "output/employees"
+            },
+            "RejectedBaseFolder": {
+                "type": "string",
+                "defaultValue": "rejected/employees"
+            },
+            "FailOnRejectedRecords": {
+                "type": "bool",
+                "defaultValue": true
+            },
+            "ExpectedFileCount": {
+                "type": "int",
+                "defaultValue": 0
+            }
+        },
+        "variables": {
+            "RunOutputFolder": {
+                "type": "String"
+            },
+            "RunRejectedFolder": {
+                "type": "String"
+            },
+            "ValidRowsWritten": {
+                "type": "String"
+            },
+            "RejectedRowsWritten": {
+                "type": "String"
+            },
+            "TotalRowsRead": {
+                "type": "String"
+            },
+            "JsonFilesFound": {
+                "type": "String"
+            }
+        },
+        "folder": {
+            "name": "EmployeeETL"
+        },
+        "annotations": []
+    }
+}

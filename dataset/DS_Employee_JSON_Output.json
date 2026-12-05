@@ -1,0 +1,43 @@
+{
+    "name": "DS_Employee_JSON_Output",
+    "properties": {
+        "description": "Output location for per-employee JSON files. Single text column, no header, no quoting, no escaping: each row's JsonDocument value is written byte-for-byte into its own .json file (file path comes from the FileName column).",
+        "linkedServiceName": {
+            "referenceName": "LS_AzureBlob_Employee",
+            "type": "LinkedServiceReference"
+        },
+        "parameters": {
+            "folderPath": {
+                "type": "string",
+                "defaultValue": "output/employees"
+            }
+        },
+        "folder": {
+            "name": "EmployeeETL/Output"
+        },
+        "annotations": [],
+        "type": "DelimitedText",
+        "typeProperties": {
+            "location": {
+                "type": "AzureBlobStorageLocation",
+                "folderPath": {
+                    "value": "@dataset().folderPath",
+                    "type": "Expression"
+                },
+                "container": "employee-etl"
+            },
+            "columnDelimiter": "\u0001",
+            "rowDelimiter": "\n",
+            "encodingName": "UTF-8",
+            "escapeChar": "",
+            "quoteChar": "",
+            "firstRowAsHeader": false
+        },
+        "schema": [
+            {
+                "name": "JsonDocument",
+                "type": "String"
+            }
+        ]
+    }
+}
