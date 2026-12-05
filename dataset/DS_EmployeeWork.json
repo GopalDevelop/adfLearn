@@ -1,5 +1,5 @@
 {
-	"name": "DS_Work_Details",
+	"name": "DS_EmployeeWork",
 	"properties": {
 		"linkedServiceName": {
 			"referenceName": "LS_AzureBlob_Employee",
